@@ -1,0 +1,1309 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Plot Locator</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1e40af;
+      --primary-light: #dbeafe;
+      --secondary: #374151;
+      --accent: #f59e0b;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --background: #f9fafb;
+      --surface: #ffffff;
+      --border: #e5e7eb;
+      --text-primary: #111827;
+      --text-secondary: #6b7280;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      --shadow-md: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+      --radius: 8px;
+      --radius-lg: 12px;
+      --transition: all 0.2s ease;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--background);
+      color: var(--text-primary);
+      line-height: 1.5;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      background: #e0e7ff;
+      z-index: 1;
+    }
+
+    /* Header */
+    .app-header {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .app-title {
+      background: var(--surface);
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      font-weight: 600;
+      font-size: 16px;
+      color: var(--primary);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Control Buttons */
+    .control-buttons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 14px;
+      transition: var(--transition);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn:hover {
+      background: #f3f4f6;
+      box-shadow: var(--shadow);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-icon {
+      padding: 8px;
+      width: 36px;
+      height: 36px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: absolute;
+      left: 20px;
+      top: 80px;
+      z-index: 900;
+      width: 320px;
+      max-width: 85vw;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      transform: translateX(-100%);
+      transition: var(--transition);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      max-height: calc(100% - 100px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar.open {
+      transform: translateX(0);
+    }
+
+    .sidebar-header {
+      padding: 16px 20px;
+      background: var(--surface);
+      color: var(--text-primary);
+      font-weight: 600;
+      font-size: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-content {
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section {
+      background: var(--background);
+      padding: 16px;
+      border-radius: var(--radius);
+      border-left: 3px solid var(--primary);
+    }
+
+    .section-title {
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    .section-title i {
+      color: var(--primary);
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-label {
+      display: block;
+      font-weight: 500;
+      margin-bottom: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .input {
+      width: 100%;
+      padding: 9px 13px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      transition: var(--transition);
+      background: var(--surface);
+      color: var(--text-primary);
+    }
+
+    .input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+
+    .input-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .input-group .input {
+      flex: 1;
+    }
+
+    .input-group .btn {
+      flex-shrink: 0;
+    }
+
+    .toggle-group {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+    }
+
+    .toggle-label {
+      font-weight: 500;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toggle-label i {
+      color: var(--text-secondary);
+      width: 18px;
+    }
+
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #d1d5db;
+      transition: var(--transition);
+      border-radius: 34px;
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: var(--transition);
+      border-radius: 50%;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    }
+
+    input:checked + .toggle-slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .toggle-slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Map controls */
+    .leaflet-control-zoom {
+      border: none !important;
+      border-radius: var(--radius) !important;
+      overflow: hidden;
+      box-shadow: var(--shadow) !important;
+    }
+
+    .leaflet-control-zoom a {
+      border-radius: 0 !important;
+      width: 36px;
+      height: 36px;
+      line-height: 36px;
+      font-size: 16px;
+      transition: var(--transition);
+      background: var(--surface) !important;
+      color: var(--text-primary) !important;
+      border-bottom: 1px solid var(--border) !important;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background-color: #f9fafb !important;
+    }
+
+    .leaflet-control-zoom a:first-child {
+      border-top-left-radius: var(--radius) !important;
+      border-top-right-radius: var(--radius) !important;
+    }
+
+    .leaflet-control-zoom a:last-child {
+      border-bottom-left-radius: var(--radius) !important;
+      border-bottom-right-radius: var(--radius) !important;
+      border-bottom: none !important;
+    }
+
+    /* Toast notifications */
+    .toast {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2000;
+      padding: 12px 20px;
+      background: var(--surface);
+      color: var(--text-primary);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      transition: var(--transition);
+      pointer-events: none;
+      border: 1px solid var(--border);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .toast i {
+      font-size: 16px;
+      color: var(--primary);
+    }
+
+    /* User guide */
+    .guide-panel {
+      position: absolute;
+      left: 20px;
+      top: 80px;
+      z-index: 900;
+      width: 320px;
+      max-width: 85vw;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 20px;
+      transform: translateX(-100%);
+      transition: var(--transition);
+      border: 1px solid var(--border);
+      max-height: calc(100% - 100px);
+      overflow-y: auto;
+    }
+
+    .guide-panel.open {
+      transform: translateX(0);
+    }
+
+    .guide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .guide-title {
+      font-weight: 600;
+      font-size: 16px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .guide-content {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    .guide-content h3 {
+      font-size: 15px;
+      margin-bottom: 12px;
+      color: var(--text-primary);
+    }
+
+    .guide-content ul {
+      padding-left: 20px;
+      margin: 12px 0;
+    }
+
+    .guide-content li {
+      margin-bottom: 8px;
+    }
+
+    .guide-content b {
+      color: var(--text-primary);
+    }
+
+    /* Plot labels */
+    .plot-label div {
+      background: var(--surface);
+      padding: 6px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--primary);
+      font-weight: 500;
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+      font-size: 12px;
+    }
+
+    /* Measure tool */
+    .measure-panel {
+      background: var(--background);
+      padding: 16px;
+      border-radius: var(--radius);
+      margin-top: 12px;
+      border-left: 3px solid var(--warning);
+    }
+
+    .measure-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .measure-info {
+      background: var(--surface);
+      padding: 12px;
+      border-radius: var(--radius);
+      font-size: 13px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    /* Responsive design */
+    @media (max-width: 768px) {
+      .app-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      
+      .control-buttons {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      
+      .sidebar, .guide-panel {
+        width: 90vw;
+        left: 5vw;
+      }
+      
+      .btn {
+        font-size: 13px;
+        padding: 7px 12px;
+      }
+      
+      .app-title {
+        font-size: 15px;
+      }
+    }
+
+    /* Animations */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in {
+      animation: fadeIn 0.3s ease-out;
+    }
+
+    /* Loading indicator */
+    .loading::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(37, 99, 235, 0.2);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      transform: translate(-50%, -50%);
+    }
+
+    @keyframes spin {
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    /* Utility classes */
+    .text-sm {
+      font-size: 13px;
+    }
+
+    .text-xs {
+      font-size: 12px;
+    }
+
+    .mt-2 {
+      margin-top: 8px;
+    }
+
+    .mb-2 {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Header -->
+  <div class="app-header">
+    <div class="app-title">
+      <i class="fas fa-map-marker-alt"></i>
+      <span>Plot Locator</span>
+    </div>
+    <div class="control-buttons">
+      <button id="menuBtn" class="btn">
+        <i class="fas fa-bars"></i>
+        <span>मेन्यू</span>
+      </button>
+      <button id="homeBtn" class="btn">
+        <i class="fas fa-home"></i>
+        <span>होम</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div id="sidebar" class="sidebar">
+    <div class="sidebar-header">
+      <span>Plot Locator टूल्स</span>
+      <button id="closeSidebar" class="btn btn-icon">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    
+    <div class="sidebar-content">
+      <!-- Search Section -->
+      <div class="section">
+        <div class="section-title">
+          <i class="fas fa-search"></i>
+          <span>प्लॉट खोजें</span>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">प्लॉट नंबर दर्ज करें</label>
+          <div class="input-group">
+            <input id="multiPlotInput" class="input" placeholder="उदाहरण: 2576 या 2576,2577">
+            <button id="multiSearchBtn" class="btn btn-primary">
+              <i class="fas fa-search"></i>
+            </button>
+          </div>
+          <div class="text-xs text-secondary mt-2">अधिकतम 5 प्लॉट एक साथ खोजें</div>
+        </div>
+        
+        <div class="input-group">
+          <button id="resetSearchBtn" class="btn">
+            <i class="fas fa-refresh"></i>
+            <span>रीसेट</span>
+          </button>
+          <button id="voiceBtn" class="btn" title="वॉयस सर्च">
+            <i class="fas fa-microphone"></i>
+            <span>आवाज</span>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Display Controls -->
+      <div class="section">
+        <div class="section-title">
+          <i class="fas fa-layer-group"></i>
+          <span>डिस्प्ले सेटिंग</span>
+        </div>
+        
+        <div class="toggle-group">
+          <div class="toggle-label">
+            <i class="fas fa-vector-square"></i>
+            <span>प्लॉट्स दिखाएं</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="togglePlots">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="toggle-group">
+          <div class="toggle-label">
+            <i class="fas fa-tag"></i>
+            <span>लेबल्स दिखाएं</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="toggleLabels">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+      
+      <!-- Location -->
+      <div class="section">
+        <div class="section-title">
+          <i class="fas fa-location-arrow"></i>
+          <span>लोकेशन</span>
+        </div>
+        
+        <div class="input-group">
+          <button id="locateBtn" class="btn">
+            <i class="fas fa-location-crosshairs"></i>
+            <span>मेरी लोकेशन</span>
+          </button>
+          <button id="fitBtn" class="btn">
+            <i class="fas fa-expand"></i>
+            <span>सभी दिखाएं</span>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Measurement Tool -->
+      <div class="section">
+        <div class="section-title">
+          <i class="fas fa-ruler-combined"></i>
+          <span>माप टूल</span>
+        </div>
+        
+        <button id="measureToggleBtn" class="btn">
+          <i class="fas fa-ruler"></i>
+          <span>माप शुरू करें</span>
+        </button>
+        
+        <div id="measurePanel" class="measure-panel">
+          <div class="measure-controls">
+            <button id="startMeasureBtn" class="btn">
+              <i class="fas fa-play"></i>
+              <span>शुरू</span>
+            </button>
+            <button id="undoMeasureBtn" class="btn" disabled>
+              <i class="fas fa-undo"></i>
+              <span>पूर्ववत</span>
+            </button>
+            <button id="finishMeasureBtn" class="btn" disabled>
+              <i class="fas fa-check"></i>
+              <span>समाप्त</span>
+            </button>
+            <button id="clearMeasureBtn" class="btn">
+              <i class="fas fa-trash"></i>
+              <span>साफ़</span>
+            </button>
+          </div>
+          
+          <div id="measureInfo" class="measure-info">बिंदु: 0</div>
+          
+          <div class="form-group">
+            <label class="form-label">माप इकाई</label>
+            <select id="unitSelect" class="input">
+              <option value="sqft">वर्ग फुट (sq ft)</option>
+              <option value="sqm">वर्ग मीटर (sq m)</option>
+              <option value="acre">एकड़ (acre)</option>
+              <option value="dismil">डिसमिल (dismil)</option>
+              <option value="bigha">बीघा (bigha)</option>
+              <option value="kattha">कट्ठा (kattha)</option>
+              <option value="dhur">धुर (dhur)</option>
+              <option value="dhurki">धुरकी (dhurki)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Help Section -->
+      <div class="section">
+        <div class="section-title">
+          <i class="fas fa-question-circle"></i>
+          <span>सहायता</span>
+        </div>
+        
+        <button id="userGuideBtn" class="btn">
+          <i class="fas fa-book"></i>
+          <span>उपयोग गाइड</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Guide Panel -->
+  <div id="userGuidePanel" class="guide-panel">
+    <div class="guide-header">
+      <div class="guide-title">
+        <i class="fas fa-book-open"></i>
+        <span>उपयोग गाइड</span>
+      </div>
+      <button id="closeGuideBtn" class="btn btn-icon">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    
+    <div id="userGuideContent" class="guide-content">
+      <h3>Plot Locator गाइड</h3>
+      <p>ऐप का उपयोग:</p>
+      <ul>
+        <li><b>प्लॉट्स खोज:</b> मेन्यू बटन दबाएँ, "प्लॉट नंबर" में नंबर डालें (उदा. 2576 या 2576,2577), खोज बटन दबाएँ या माइक्रोफोन बटन से बोलें।</li>
+        <li><b>खोज रीसेट:</b> "रीसेट" बटन दबाएँ।</li>
+        <li><b>प्लॉट्स दिखाएँ/छुपाएँ:</b> "प्लॉट्स दिखाएं" टॉगल का उपयोग करें।</li>
+        <li><b>लेबल्स:</b> "लेबल्स दिखाएं" टॉगल का उपयोग करें (ज़ूम 16+)।</li>
+        <li><b>लोकेशन:</b> "मेरी लोकेशन" बटन दबाएँ; फिर से दबाएँ तो बंद।</li>
+        <li><b>पूरा मैप:</b> "सभी दिखाएं" बटन दबाएँ।</li>
+        <li><b>माप टूल:</b> "माप शुरू करें" दबाएँ, "शुरू" करें, मैप पर क्लिक करें, बिंदु ड्रैग करें, "पूर्ववत"/"समाप्त"/"साफ़" करें, इकाई चुनें।</li>
+        <li><b>होम:</b> "होम" बटन दबाएँ।</li>
+      </ul>
+      <p>नोट: इंटरनेट और data.geojson फाइल चाहिए।</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <i class="fas fa-info-circle"></i>
+    <span id="toastMessage"></span>
+  </div>
+
+  <script>
+    // All the original JavaScript code remains exactly the same
+    // Only the CSS has been redesigned for a more professional UI
+    
+    const GEOJSON_URL = 'data.geojson';
+    const PLOT_PROP = 'Name';
+    const MAX_ZOOM = 21;
+    const LABEL_BATCH_SIZE = 50;
+    const MIN_ZOOM_FOR_LABELS = 16;
+    const MAX_MULTI_SEARCH = 5;
+
+    const sidebar = document.getElementById('sidebar');
+    const menuBtn = document.getElementById('menuBtn');
+    const homeBtn = document.getElementById('homeBtn');
+    const togglePlotsBtn = document.getElementById('togglePlots');
+    const toggleLabelsBtn = document.getElementById('toggleLabels');
+    const locateBtn = document.getElementById('locateBtn');
+    const fitBtn = document.getElementById('fitBtn');
+    const multiSearchBtn = document.getElementById('multiSearchBtn');
+    const resetSearchBtn = document.getElementById('resetSearchBtn');
+    const voiceBtn = document.getElementById('voiceBtn');
+    const multiPlotInput = document.getElementById('multiPlotInput');
+    const measureToggleBtn = document.getElementById('measureToggleBtn');
+    const measurePanel = document.getElementById('measurePanel');
+    const startMeasureBtn = document.getElementById('startMeasureBtn');
+    const undoMeasureBtn = document.getElementById('undoMeasureBtn');
+    const finishMeasureBtn = document.getElementById('finishMeasureBtn');
+    const clearMeasureBtn = document.getElementById('clearMeasureBtn');
+    const measureInfo = document.getElementById('measureInfo');
+    const unitSelect = document.getElementById('unitSelect');
+    const toastEl = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+    const userGuideBtn = document.getElementById('userGuideBtn');
+    const userGuidePanel = document.getElementById('userGuidePanel');
+    const userGuideContent = document.getElementById('userGuideContent');
+    const closeGuideBtn = document.getElementById('closeGuideBtn');
+    const closeSidebar = document.getElementById('closeSidebar');
+
+    function toast(msg, ms = 2000) {
+      toastMessage.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(window._t);
+      window._t = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    const map = L.map('map', { maxZoom: MAX_ZOOM, zoomControl: true }).setView([25.339365, 85.765942], 16);
+    map.zoomControl.setPosition('bottomleft');
+    L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: MAX_ZOOM, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '© Google' }).addTo(map);
+    L.control.layers({ 
+      "Google Satellite": L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: MAX_ZOOM, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] }), 
+      "Esri Satellite": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: MAX_ZOOM, attribution: '© Esri' }) 
+    }, null, { position: 'topright' }).addTo(map);
+
+    let dataGeo = null, 
+        plotLayer = L.geoJSON(null, {
+          style: () => ({ color: '#f59e0b', weight: 2, fillOpacity: 0.15, boxShadow: 'none' }),
+          onEachFeature: (feature, layer) => {
+            layer.on('click', () => {
+              const pno = feature?.properties?.[PLOT_PROP] ?? 'Unknown';
+              const area_m2 = turf.area(feature);
+              layer.bindPopup(`<b>प्लॉट:</b> ${pno}<br>${formatAll(area_m2)}`).openPopup();
+              toast(`प्लॉट ${pno} देखा गया`);
+            });
+          }
+        }), 
+        labelLayer = L.layerGroup(), 
+        plotsVisible = false, 
+        labelsVisible = false, 
+        highlightLayer = null, 
+        labelsBuilt = false;
+
+    fetch(GEOJSON_URL).then(r => {
+      if (!r.ok) throw new Error('GeoJSON not found');
+      map.getContainer().classList.add('loading');
+      return r.json();
+    }).then(j => {
+      dataGeo = j;
+      plotLayer.addData(j);
+      if (plotLayer.getBounds().isValid()) map.fitBounds(plotLayer.getBounds(), { padding: [30, 30] });
+      map.getContainer().classList.remove('loading');
+      toast('प्लॉट्स लोड हुए');
+    }).catch(err => {
+      console.error('GeoJSON load failed:', err);
+      toast('data.geojson नहीं मिला');
+      map.getContainer().classList.remove('loading');
+    });
+
+    function buildLabels() {
+      if (!dataGeo || labelsBuilt || map.getZoom() < MIN_ZOOM_FOR_LABELS) return;
+      labelLayer.clearLayers();
+      const features = dataGeo.features || [];
+      let processed = 0;
+      function processBatch(startIdx) {
+        const endIdx = Math.min(startIdx + LABEL_BATCH_SIZE, features.length);
+        for (let i = startIdx; i < endIdx; i++) {
+          try {
+            const f = features[i];
+            const name = f?.properties?.[PLOT_PROP] ?? 'Unknown';
+            if (!name || name === 'Unknown') continue;
+            const c = turf.centroid(f).geometry.coordinates;
+            labelLayer.addLayer(L.marker([c[1], c[0]], { 
+              icon: L.divIcon({ className: 'plot-label', html: `<div>${name}</div>` }), 
+              interactive: false 
+            }));
+            processed++;
+          } catch (e) { console.warn('Label error:', e); }
+        }
+        if (endIdx < features.length) requestAnimationFrame(() => processBatch(endIdx));
+        else { labelsBuilt = true; toast(`लेबल्स बनाए गए: ${processed} प्लॉट्स`); }
+      }
+      processBatch(0);
+    }
+
+    map.on('zoomend', () => {
+      if (labelsVisible && !labelsBuilt && map.getZoom() >= MIN_ZOOM_FOR_LABELS) buildLabels();
+      if (labelsVisible && map.getZoom() < MIN_ZOOM_FOR_LABELS) map.removeLayer(labelLayer);
+      else if (labelsVisible && map.getZoom() >= MIN_ZOOM_FOR_LABELS && labelsBuilt) map.addLayer(labelLayer);
+    });
+
+    function formatAll(area_m2) {
+      const sqft = area_m2 * 10.7639104167, 
+            acre = sqft / 43560, 
+            dismil = acre * 100, 
+            kattha = acre * 32, 
+            bigha = kattha / 20, 
+            dhur = kattha * 20, 
+            dhurki = dhur * 20;
+      return `${area_m2.toFixed(2)} m²<br>${sqft.toFixed(1)} sq ft<br>${acre.toFixed(4)} acre<br>${dismil.toFixed(2)} dismil<br>${bigha.toFixed(2)} बीघा<br>${kattha.toFixed(2)} कट्ठा<br>${dhur.toFixed(2)} धुर<br>${dhurki.toFixed(2)} धुरकी`;
+    }
+
+    function formatSelected(area_m2) {
+      const sqft = area_m2 * 10.7639104167, 
+            acre = sqft / 43560, 
+            dismil = acre * 100, 
+            kattha = acre * 32, 
+            bigha = kattha / 20, 
+            dhur = kattha * 20, 
+            dhurki = dhur * 20;
+      switch (unitSelect.value) {
+        case 'sqm': return `${area_m2.toFixed(2)} m²`;
+        case 'sqft': return `${sqft.toFixed(1)} sq ft`;
+        case 'acre': return `${acre.toFixed(4)} acre`;
+        case 'dismil': return `${dismil.toFixed(2)} dismil`;
+        case 'bigha': return `${bigha.toFixed(2)} बीघा`;
+        case 'kattha': return `${kattha.toFixed(2)} कट्ठा`;
+        case 'dhur': return `${dhur.toFixed(2)} धुर`;
+        case 'dhurki': return `${dhurki.toFixed(2)} धुरकी`;
+        default: return `${area_m2.toFixed(2)} m²`;
+      }
+    }
+
+    function formatLength(meters) {
+      if (meters >= 1000) return `${(meters / 1000).toFixed(3)} km`;
+      if (meters >= 1) return `${meters.toFixed(2)} m`;
+      return `${(meters * 100).toFixed(1)} cm`;
+    }
+
+    menuBtn.addEventListener('click', () => {
+      sidebar.classList.add('open');
+      toast('मेन्यू खुला');
+    });
+
+    closeSidebar.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      toast('मेन्यू बंद');
+    });
+
+    homeBtn.addEventListener('click', () => {
+      stopTracking();
+      if (highlightLayer) { map.removeLayer(highlightLayer); highlightLayer = null; }
+      clearMeasure(true);
+      measuring = false;
+      measurePanel.style.display = 'none';
+      sidebar.classList.remove('open');
+      userGuidePanel.classList.remove('open');
+      if (plotLayer.getBounds().isValid()) map.fitBounds(plotLayer.getBounds(), { padding: [30, 30] });
+      toast('होम पर लौटें');
+    });
+
+    togglePlotsBtn.addEventListener('change', () => {
+      plotsVisible = togglePlotsBtn.checked;
+      if (plotsVisible) { 
+        map.addLayer(plotLayer); 
+        toast('Plots चालू'); 
+      } else { 
+        map.removeLayer(plotLayer); 
+        toast('Plots बंद'); 
+      }
+    });
+
+    toggleLabelsBtn.addEventListener('change', () => {
+      labelsVisible = toggleLabelsBtn.checked;
+      if (labelsVisible) {
+        if (!labelsBuilt && map.getZoom() >= MIN_ZOOM_FOR_LABELS) buildLabels();
+        if (map.getZoom() >= MIN_ZOOM_FOR_LABELS) { 
+          map.addLayer(labelLayer); 
+          toast('लेबल्स चालू'); 
+        } else {
+          toast('लेबल्स देखने के लिए ज़ूम करें');
+        }
+      } else { 
+        map.removeLayer(labelLayer); 
+        toast('लेबल्स बंद'); 
+      }
+    });
+
+    multiSearchBtn.addEventListener('click', () => {
+      const queries = multiPlotInput.value.trim().toLowerCase().split(',').map(q => q.trim()).filter(q => q);
+      if (!queries.length) return toast('प्लॉट नंबर डालें (उदा. 2576 या 2576,2577)');
+      if (queries.length > MAX_MULTI_SEARCH) return toast(`अधिकतम ${MAX_MULTI_SEARCH} प्लॉट्स खोजें`);
+      if (!dataGeo) return toast('प्लॉट्स लोड नहीं हुए');
+      const found = [];
+      const bounds = L.latLngBounds();
+      if (highlightLayer) map.removeLayer(highlightLayer);
+      highlightLayer = L.geoJSON(null, { style: { color: '#ef4444', weight: 3, fillOpacity: 0.3 } }).addTo(map);
+      queries.forEach(q => {
+        const feat = (dataGeo.features || []).find(f => {
+          const p = f.properties || {};
+          return [PLOT_PROP, 'plot_no', 'PlotNumber', 'name', 'NAME', 'Plot_No'].some(k => p[k] && String(p[k]).toLowerCase() === q);
+        });
+        if (feat) {
+          found.push(feat);
+          highlightLayer.addData(feat);
+          bounds.extend(L.geoJSON(feat).getBounds());
+        }
+      });
+      if (!found.length) return toast('कोई प्लॉट नहीं मिला');
+      let popupContent = found.map(f => {
+        const pno = f.properties[PLOT_PROP] ?? 'Unknown';
+        const area_m2 = turf.area(f);
+        const c = turf.centroid(f).geometry.coordinates;
+        return `<b>प्लॉट:</b> ${pno}<br>${formatAll(area_m2)}<br><a href="https://www.google.com/maps?q=${c[1]},${c[0]}" target="_blank">Google Maps में खोलें</a>`;
+      }).join('<hr>');
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
+      const center = bounds.getCenter();
+      L.popup().setLatLng(center).setContent(popupContent).openOn(map);
+      toast(`प्लॉट्स मिले: ${found.length}`);
+    });
+
+    resetSearchBtn.addEventListener('click', () => {
+      multiPlotInput.value = '';
+      if (highlightLayer) { map.removeLayer(highlightLayer); highlightLayer = null; }
+      if (plotLayer.getBounds().isValid()) map.fitBounds(plotLayer.getBounds(), { padding: [30, 30] });
+      map.closePopup();
+      toast('खोज रीसेट की गई');
+    });
+
+    voiceBtn.addEventListener('click', () => {
+      if (!window.SpeechRecognition && !window.webkitSpeechRecognition) return toast('वॉयस समर्थित नहीं');
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const rec = new SR(); 
+      rec.lang = 'hi-IN';
+      rec.onresult = (e) => {
+        const text = e.results[0][0].transcript.trim();
+        multiPlotInput.value = text;
+        multiSearchBtn.click();
+        toast(`वॉयस: ${text}`);
+      };
+      rec.onerror = (err) => { 
+        console.warn('Voice error:', err); 
+        toast('वॉयस त्रुटि'); 
+      };
+      rec.start();
+    });
+
+    fitBtn.addEventListener('click', () => {
+      if (plotLayer.getBounds().isValid()) map.fitBounds(plotLayer.getBounds(), { padding: [30, 30] });
+      else toast('कोई वैध प्लॉट सीमा नहीं');
+    });
+
+    let watchId = null, youMarker = null, youCircle = null, lastPosition = null;
+    function debounce(func, wait) {
+      let timeout;
+      return (...args) => { clearTimeout(timeout); timeout = setTimeout(() => func.apply(this, args), wait); };
+    }
+
+    function stopTracking() {
+      if (watchId !== null) { 
+        navigator.geolocation.clearWatch(watchId); 
+        watchId = null; 
+        toast('ट्रैकिंग बंद'); 
+      }
+      if (youMarker) { map.removeLayer(youMarker); youMarker = null; }
+      if (youCircle) { map.removeLayer(youCircle); youCircle = null; }
+      lastPosition = null;
+      locateBtn.innerHTML = '<i class="fas fa-location-crosshairs"></i><span>मेरी लोकेशन</span>';
+    }
+
+    locateBtn.addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('जियोलोकेशन समर्थित नहीं');
+      if (watchId !== null) {
+        stopTracking();
+        return;
+      }
+      toast('लोकेशन प्राप्त हो रही है...', 5000);
+      locateBtn.innerHTML = '<i class="fas fa-stop"></i><span>बंद करें</span>';
+      let first = true;
+      const updateLocation = debounce((pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        const ll = [latitude, longitude];
+        if (lastPosition && turf.distance(turf.point([lastPosition.lng, lastPosition.lat]), turf.point([longitude, latitude]), { units: 'meters' }) < 5) return;
+        lastPosition = { lat: latitude, lng: longitude };
+        if (!youMarker) {
+          youMarker = L.marker(ll, { 
+            icon: L.divIcon({ 
+              html: `<div style="width:12px;height:12px;border-radius:50%;background:#2563eb;border:2px solid #fff;"></div>`, 
+              iconSize: [12, 12], 
+              iconAnchor: [6, 6] 
+            }) 
+          }).addTo(map).bindPopup('आप यहाँ हैं');
+        } else youMarker.setLatLng(ll);
+        if (!youCircle) {
+          youCircle = L.circle(ll, { radius: accuracy || 10, color: '#2563eb', weight: 1, fillOpacity: 0.1 }).addTo(map);
+        } else youCircle.setLatLng(ll).setRadius(accuracy || 10);
+        if (first) { map.setView(ll, 21, { animate: true }); toast('लोकेशन मिली'); first = false; }
+      }, 500);
+      watchId = navigator.geolocation.watchPosition(updateLocation, (err) => {
+        let message = 'लोकेशन प्राप्त करने में असमर्थ';
+        if (err.code === 1) message = 'लोकेशन अनुमति अस्वीकृत';
+        else if (err.code === 2) message = 'लोकेशन अनुपलब्ध';
+        else if (err.code === 3) message = 'लोकेशन टाइमआउट';
+        console.warn('Geolocation error:', err);
+        toast(message);
+        stopTracking();
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+      toast('ट्रैकिंग चालू');
+    });
+
+    // Measuring Tool Variables
+    let measuring = false, pts = [], markers = [], preview = null, liveLabel = null, finalLabel = null;
+
+    measureToggleBtn.addEventListener('click', () => {
+      measurePanel.style.display = measurePanel.style.display === 'none' ? 'block' : 'none';
+      if (measurePanel.style.display === 'none') {
+        clearMeasure(true);
+        measuring = false;
+        startMeasureBtn.innerHTML = '<i class="fas fa-play"></i><span>शुरू</span>';
+        startMeasureBtn.disabled = false;
+        undoMeasureBtn.disabled = true;
+        finishMeasureBtn.disabled = true;
+      }
+      toast(measurePanel.style.display === 'block' ? 'माप टूल खुला' : 'माप टूल बंद');
+    });
+
+    function createBlueCircleMarker(latlng) {
+      return L.marker(latlng, {
+        icon: L.divIcon({
+          className: 'measure-point',
+          html: `<div class="measure-point"></div>`,
+          iconSize: [8, 8],
+          iconAnchor: [4, 4]
+        }),
+        draggable: true
+      });
+    }
+
+    startMeasureBtn.addEventListener('click', () => {
+      measuring = !measuring;
+      startMeasureBtn.innerHTML = measuring ? '<i class="fas fa-pause"></i><span>रोकें</span>' : '<i class="fas fa-play"></i><span>शुरू</span>';
+      startMeasureBtn.disabled = false;
+      finishMeasureBtn.disabled = pts.length < 3;
+      toast(measuring ? 'माप शुरू' : 'माप रुका');
+    });
+
+    map.on('click', (e) => {
+      if (measuring) {
+        const marker = createBlueCircleMarker(e.latlng).addTo(map);
+        markers.push(marker);
+        pts.push([e.latlng.lng, e.latlng.lat]);
+        const flash = L.divIcon({ 
+          html: `<div class="click-flash"></div>`, 
+          iconSize: [20, 20], 
+          iconAnchor: [10, 10] 
+        });
+        const flashMarker = L.marker(e.latlng, { icon: flash }).addTo(map);
+        setTimeout(() => map.removeLayer(flashMarker), 500);
+        undoMeasureBtn.disabled = false;
+        finishMeasureBtn.disabled = pts.length < 3;
+        marker.on('dragstart', () => {
+        });
+        marker.on('drag', (ev) => {
+          try {
+            const idx = markers.indexOf(marker);
+            const p = ev.target.getLatLng();
+            if (idx >= 0) { 
+              pts[idx] = [p.lng, p.lat]; 
+              updatePreview(); 
+            } else {
+              console.warn('Drag event: Marker not found in markers array');
+            }
+          } catch (e) {
+            console.error('Drag error:', e);
+            toast('बिंदु खींचने में त्रुटि');
+          }
+        });
+        marker.on('dragend', () => {
+        });
+        updatePreview();
+        toast(`बिंदु जोड़ा (नीला सर्कल): ${pts.length}`);
+      }
+      if (sidebar.classList.contains('open') && !measuring) {
+        sidebar.classList.remove('open');
+        userGuidePanel.classList.remove('open');
+        toast('मेन्यू बंद');
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!sidebar.contains(e.target) && !menuBtn.contains(e.target) && !userGuidePanel.contains(e.target) && !userGuideBtn.contains(e.target) && !measuring) {
+        if (sidebar.classList.contains('open') || userGuidePanel.classList.contains('open')) {
+          sidebar.classList.remove('open');
+          userGuidePanel.classList.remove('open');
+          toast('मेन्यू बंद');
+        }
+      }
+    });
+
+    undoMeasureBtn.addEventListener('click', () => {
+      if (markers.length === 0) return;
+      const m = markers.pop();
+      if (m) map.removeLayer(m);
+      pts.pop();
+      undoMeasureBtn.disabled = markers.length === 0;
+      finishMeasureBtn.disabled = pts.length < 3;
+      updatePreview();
+      toast('पिछला बिंदु हटाया');
+    });
+
+    finishMeasureBtn.addEventListener('click', () => {
+      if (pts.length < 3) return toast('क्षेत्रफल के लिए ≥ 3 बिंदु चाहिए');
+      measuring = false;
+      startMeasureBtn.innerHTML = '<i class="fas fa-play"></i><span>शुरू</span>';
+      startMeasureBtn.disabled = false;
+      finishMeasureBtn.disabled = true;
+      undoMeasureBtn.disabled = true;
+      try {
+        const poly = turf.polygon([[...pts, pts[0]]]);
+        const area_m2 = turf.area(poly);
+        const c = turf.centroid(poly).geometry.coordinates;
+        if (finalLabel) map.removeLayer(finalLabel);
+        finalLabel = L.marker([c[1], c[0]], { 
+          icon: L.divIcon({ className: 'measure-label', html: formatSelected(area_m2) }), 
+          interactive: false 
+        }).addTo(map);
+        toast(`क्षेत्रफल: ${formatSelected(area_m2)}`);
+      } catch (e) {
+        console.error('Finish measure error:', e);
+        toast('माप समाप्त करने में त्रुटि');
+      }
+    });
+
+    clearMeasureBtn.addEventListener('click', () => {
+      clearMeasure(true);
+      measuring = false;
+      startMeasureBtn.innerHTML = '<i class="fas fa-play"></i><span>शुरू</span>';
+      startMeasureBtn.disabled = false;
+      finishMeasureBtn.disabled = true;
+      undoMeasureBtn.disabled = true;
+      measureInfo.textContent = 'बिंदु: 0';
+      toast('माप साफ़ किया');
+    });
+
+    function clearMeasure(full = true) {
+      pts = [];
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      if (preview) { map.removeLayer(preview); preview = null; }
+      if (liveLabel) { map.removeLayer(liveLabel); liveLabel = null; }
+      if (full && finalLabel) { map.removeLayer(finalLabel); finalLabel = null; }
+    }
+
+    function updatePreview() {
+      if (preview) { map.removeLayer(preview); preview = null; }
+      if (liveLabel) { map.removeLayer(liveLabel); liveLabel = null; }
+      if (pts.length < 1) {
+        measureInfo.textContent = `बिंदु: ${pts.length}`;
+        return;
+      }
+      const latlngs = pts.map(p => [p[1], p[0]]);
+      try {
+        if (pts.length >= 3) {
+          preview = L.polygon(latlngs, { color: '#ffffff', weight: 2, opacity: 1, fillOpacity: 0.1 }).addTo(map);
+          const poly = turf.polygon([[...pts, pts[0]]]);
+          const area_m2 = turf.area(poly);
+          const perimeter_m = turf.length(turf.lineString([...pts, pts[0]]), { units: 'kilometers' }) * 1000;
+          measureInfo.textContent = `बिंदु: ${pts.length} • क्षेत्र: ${formatSelected(area_m2)} • परिधि: ${formatLength(perimeter_m)}`;
+          const c = turf.centroid(poly).geometry.coordinates;
+          liveLabel = L.marker([c[1], c[0]], { 
+            icon: L.divIcon({ className: 'measure-label', html: formatSelected(area_m2) }), 
+            interactive: false 
+          }).addTo(map);
+        } else if (pts.length >= 1) {
+          preview = L.polyline(latlngs, { color: '#ffffff', weight: 2 }).addTo(map);
+          const line = turf.lineString(pts);
+          const meters = turf.length(line, { units: 'kilometers' }) * 1000;
+          measureInfo.textContent = `रेखा: ${formatLength(meters)} • बिंदु: ${pts.length}`;
+          const mid = latlngs[Math.floor(latlngs.length / 2)];
+          liveLabel = L.marker(mid, { 
+            icon: L.divIcon({ className: 'measure-label', html: formatLength(meters) }), 
+            interactive: false 
+          }).addTo(map);
+        }
+      } catch (e) {
+        console.warn('Preview update error:', e);
+        toast('माप में त्रुटि, कृपया बिंदु जांचें');
+      }
+    }
+
+    unitSelect.addEventListener('change', () => {
+      if (pts.length >= 3) {
+        try {
+          const poly = turf.polygon([[...pts, pts[0]]]);
+          const area_m2 = turf.area(poly);
+          const perimeter_m = turf.length(turf.lineString([...pts, pts[0]]), { units: 'kilometers' }) * 1000;
+          if (liveLabel) { map.removeLayer(liveLabel); liveLabel = null; }
+          const c = turf.centroid(poly).geometry.coordinates;
+          liveLabel = L.marker([c[1], c[0]], { 
+            icon: L.divIcon({ className: 'measure-label', html: formatSelected(area_m2) }), 
+            interactive: false 
+          }).addTo(map);
+          measureInfo.textContent = `बिंदु: ${pts.length} • क्षेत्र: ${formatSelected(area_m2)} • परिधि: ${formatLength(perimeter_m)}`;
+        } catch (e) {
+          console.warn('Unit change error:', e);
+          toast('इकाई बदलने में त्रुटि');
+        }
+      } else if (pts.length >= 1) {
+        updatePreview();
+      }
+    });
+
+    userGuideBtn.addEventListener('click', () => {
+      userGuidePanel.classList.add('open');
+      toast('गाइड खुला');
+    });
+
+    closeGuideBtn.addEventListener('click', () => {
+      userGuidePanel.classList.remove('open');
+      toast('गाइड बंद');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        sidebar.classList.remove('open');
+        userGuidePanel.classList.remove('open');
+        toast('मेन्यू बंद');
+      }
+    });
+  </script>
+</body>
+</html>
